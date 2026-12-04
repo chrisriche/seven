@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seven Minute Circuit</title>
+<meta name="theme-color" content="#15191c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Seven">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Semi+Condensed:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: a gym round clock. One field of color per phase, readable from the floor two metres away. */
+:root{--ink:#15191c;--chalk:#f2efe8;--marigold:#ffc31f;--teal:#0e4a57;--line:rgba(242,239,232,.2);
+--field:var(--ink);--on:var(--chalk);
+--display:'Anton','Arial Narrow',Impact,sans-serif;--body:'Barlow Semi Condensed','Arial Narrow',system-ui,sans-serif;color-scheme:dark}
+body[data-phase="work"]{--field:var(--marigold);--on:var(--ink)}
+body[data-phase="rest"],body[data-phase="ready"]{--field:var(--teal);--on:var(--chalk)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--field);color:var(--on);font:400 1.05rem/1.35 var(--body);transition:background-color .25s,color .25s;-webkit-text-size-adjust:100%}
+h1,h2,h3,p,ol{margin:0;padding:0}
+button{font:600 1.05rem/1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:inherit;background:transparent;border:2px solid currentColor;border-radius:4px;min-height:56px;padding:0 18px;touch-action:manipulation;cursor:pointer}
+button.solid{background:var(--on);color:var(--field)}
+button:focus-visible,summary:focus-visible,textarea:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+[hidden]{display:none!important}
+.page{max-width:560px;margin:0 auto;padding:28px 18px 40px;display:flex;flex-direction:column;gap:22px}
+.go{display:flex;gap:12px;flex-wrap:wrap}
+.go button{flex:1 1 150px}
+.quiet{font-size:.95rem;opacity:.75;min-height:1.35em}
+.fig{display:block;width:100%;height:100%;overflow:visible}
+.fig *{fill:none;stroke:currentColor;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+.fig .head{fill:currentColor;stroke:none}.fig .far{opacity:.45}.fig .prop{stroke-width:4;opacity:.55}.fig .floor{stroke-width:2;opacity:.35}
+/* Count stepper, shared by the rest screen and the review list */
+.stp{display:grid;grid-template-columns:48px minmax(64px,auto) 48px;gap:8px;align-items:center;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.stp .pm{min-height:48px;padding:0 0 4px;font:600 2.1rem/1 var(--body);letter-spacing:0}
+.stp .val{border:0;min-height:48px;padding:0 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;letter-spacing:0;text-transform:none}
+.stp .val b{font:400 1.8rem/1 var(--display);font-variant-numeric:tabular-nums}
+.stp .val small{font:400 .75rem/1.1 var(--body);opacity:.85}
+.stp .val.sug b{opacity:.45}
+.stp.big{grid-template-columns:76px minmax(0,1fr) 76px}
+.stp.big .pm{min-height:68px;font-size:3.4rem}
+.stp.big .val b{font-size:3rem}.stp.big .val small{font-size:.9rem}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-phase="idle">
+
+<style>
+#home h1{font:400 1rem/1 var(--body);letter-spacing:.22em;text-transform:uppercase;color:var(--marigold)}
+.total{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.total b{font:400 clamp(6rem,34vw,10.5rem)/.8 var(--display);color:var(--chalk);letter-spacing:-.01em}
+.total span{font-size:1.1rem;line-height:1.3;padding-bottom:6px;max-width:11em}
+#startBtn{flex-basis:100%;background:var(--marigold);color:var(--ink);border-color:var(--marigold);font-size:1.2rem;min-height:64px}
+#moves{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#moves li{border:1px solid var(--line);border-radius:4px;padding:8px 8px 10px;display:flex;flex-direction:column;gap:4px;min-width:0}
+#moves svg{aspect-ratio:200/170;height:auto}
+#moves i,.card h3 i,#review i{font:400 1.25rem/1 var(--display);font-style:normal;color:var(--marigold)}
+#moves span{font-size:.92rem;line-height:1.15;overflow-wrap:anywhere}
+</style>
+<main id="home" class="page">
+  <h1>Seven Minute Circuit</h1>
+  <div class="total"><b>7:50</b><span>12 moves. 30 seconds on, 10 seconds off.</span></div>
+  <div class="go">
+    <button id="startBtn" type="button">Start circuit</button>
+    <button id="bellBtn" type="button">Test bell</button>
+    <button id="logBtn" type="button">Progress</button>
+  </div>
+  <p id="soundNote" class="quiet">Enter your count during each rest. The number starts at last time's count.</p>
+  <p id="lastNote" class="quiet"></p>
+  <ol id="moves"></ol>
+  <p class="quiet">You need a wall and a sturdy chair. Each start gives you 10 seconds to get into position.</p>
+</main>
+
+<style>
+#run{height:100%;max-width:900px;margin:0 auto;padding:14px 16px 16px;display:grid;gap:8px;
+grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto auto auto;
+grid-template-areas:"bar" "head" "fig" "count" "entry" "status" "ctl"}
+.bar{grid-area:bar;display:flex;align-items:center;gap:12px}
+#step{font:400 1.5rem/1 var(--display);min-width:3.2em;font-variant-numeric:tabular-nums}
+#segs{flex:1;display:flex;gap:3px;min-width:0}
+#segs span{flex:1;height:8px;background:currentColor;opacity:.22;border-radius:1px}
+#segs span.done{opacity:1}#segs span.now{opacity:.6}
+#endBtn{min-height:40px;padding:0 12px;font-size:.85rem;border-width:1px}
+.head{grid-area:head;min-width:0}
+#label{font-weight:600;letter-spacing:.2em;text-transform:uppercase;font-size:.95rem}
+#name{font:400 clamp(2rem,9.5vw,3.4rem)/1 var(--display);text-transform:uppercase;margin-top:4px;text-wrap:balance}
+#cue{margin-top:6px;font-size:1.05rem;min-height:1.35em}
+.stage{grid-area:fig;min-height:0;display:flex;justify-content:center}
+#count{grid-area:count;font:400 clamp(6rem,min(46vw,30vh),18rem)/.84 var(--display);text-align:center;font-variant-numeric:tabular-nums}
+body[data-phase="rest"] #count{font-size:clamp(4rem,min(24vw,15vh),8rem)}
+body[data-paused] #count{opacity:.4}
+#entry{grid-area:entry;border-top:1px solid var(--line);padding-top:8px}
+#entryName{font-weight:600;letter-spacing:.14em;text-transform:uppercase;font-size:.85rem;margin-bottom:6px}
+#status{grid-area:status;font-size:.9rem;text-align:center;min-height:1.35em;opacity:.8}
+.ctl{grid-area:ctl;display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:10px}
+.ctl button{padding:0 6px}
+@media (orientation:landscape) and (max-height:520px){
+#run{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto;
+grid-template-areas:"bar bar" "head count" "fig count" "fig entry" "status ctl"}
+#count{align-self:center;font-size:min(30vw,62vh)}
+body[data-phase="rest"] #count{font-size:min(16vw,30vh)}
+}
+</style>
+<main id="run" hidden>
+  <div class="bar">
+    <span id="step">1 / 12</span>
+    <div id="segs" aria-hidden="true"></div>
+    <button id="endBtn" type="button">End</button>
+  </div>
+  <div class="head">
+    <p id="label">Get ready</p>
+    <h2 id="name" aria-live="polite">Jumping jacks</h2>
+    <p id="cue"></p>
+  </div>
+  <div class="stage"><svg id="fig" class="fig" viewBox="0 0 200 170" role="img" aria-label="Exercise figure"></svg></div>
+  <div id="count" aria-hidden="true">10</div>
+  <div id="entry" hidden></div>
+  <p id="status"></p>
+  <div class="ctl">
+    <button id="backBtn" type="button">Back</button>
+    <button id="pauseBtn" type="button" class="solid">Pause</button>
+    <button id="skipBtn" type="button">Skip</button>
+  </div>
+</main>
+
+<style>
+#done h2,#log h2{font:400 clamp(3rem,15vw,5rem)/.9 var(--display);text-transform:uppercase;color:var(--marigold)}
+#review{list-style:none;display:flex;flex-direction:column}
+#review li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+#review li>span{display:flex;gap:8px;align-items:baseline;line-height:1.15;min-width:0}
+</style>
+<main id="done" class="page" hidden>
+  <h2>Circuit complete</h2>
+  <p id="doneNote">Check the counts, then save. A dimmed number has not been entered: tap it to keep it, or adjust it.</p>
+  <ol id="review"></ol>
+  <div class="go">
+    <button id="saveBtn" type="button" class="solid">Save session</button>
+    <button id="dropBtn" type="button">Don't save</button>
+  </div>
+</main>
+
+<style>
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.card{border:1px solid var(--line);border-radius:4px;padding:10px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.card h3{font:600 .95rem/1.15 var(--body);display:flex;gap:8px;align-items:baseline}
+.card .now{font:400 2rem/1 var(--display);font-variant-numeric:tabular-nums}
+.card .now small{font:400 .9rem/1 var(--body);opacity:.75;margin-left:5px}
+.card .delta,.card .read{font-size:.88rem;opacity:.8;min-height:1.2em}
+.chart{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y}
+.chart .grid{stroke:var(--line);stroke-width:1}
+.chart .ln{fill:none;stroke:var(--chalk);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chart .area{fill:var(--chalk);opacity:.1}
+.chart .dot{fill:var(--chalk);stroke:var(--ink);stroke-width:2}
+.chart .end{fill:var(--marigold);stroke:var(--ink);stroke-width:2}
+.chart .pick{fill:none;stroke:var(--marigold);stroke-width:2}
+.chart text{fill:var(--chalk);opacity:.6;font:400 9px var(--body)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:.92rem;font-variant-numeric:tabular-nums}
+th,td{padding:8px 9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap;font-weight:400}
+th{opacity:.7}th:first-child,td:first-child{text-align:left}
+td button{min-height:36px;padding:0 10px;font-size:.78rem;border-width:1px}
+details{border-top:1px solid var(--line);padding-top:14px}
+summary{cursor:pointer;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+details>div{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+textarea{width:100%;font:400 .85rem/1.3 ui-monospace,Menlo,monospace;background:transparent;color:inherit;border:1px solid var(--line);border-radius:4px;padding:8px}
+</style>
+<main id="log" class="page" hidden>
+  <h2>Progress</h2>
+  <p id="logNote"></p>
+  <div id="cards" class="cards"></div>
+  <div>
+    <p class="quiet">Every saved session. Columns 1 to 12 are the moves in order.</p>
+    <div class="scroll"><table id="table"></table></div>
+  </div>
+  <details>
+    <summary>Backup</summary>
+    <div>
+      <p class="quiet">History lives only in this browser on this phone. Copy a backup into Notes now and then, and paste it back here to restore it or to move it to another address.</p>
+      <textarea id="bkText" rows="4" aria-label="Backup text"></textarea>
+      <div class="go">
+        <button id="bkCopy" type="button">Copy backup</button>
+        <button id="bkRestore" type="button">Restore from box</button>
+      </div>
+      <p id="bkNote" class="quiet"></p>
+    </div>
+  </details>
+  <div class="go"><button id="logHome" type="button" class="solid">Back to start</button></div>
+</main>
+
+<script>
+(function(){
+'use strict';
+var WORK=30, REST=10, READY=10, KEY='smc.sessions.v1';
+
+/* Pose = head, neck, hip, far elbow, far hand, near elbow, near hand, far knee, far foot, near knee, near foot (x,y pairs). */
+var EX=[
+ {name:'Jumping jacks',cue:'Feet jump wide as arms go overhead.',period:900,front:1,s:1,est:25,
+  a:[100,48,100,59,100,99,92,78,90,98,108,78,110,98,97,127,96,155,103,127,104,155],
+  b:[100,52,100,63,100,103,80,46,92,28,120,46,108,28,88,129,78,155,112,129,122,155]},
+ {name:'Wall sit',cue:'Back flat on the wall, thighs level. Hold.',s:0,hold:1,
+  props:[[58,20,58,155]],
+  a:[69,72,66,83,66,123,72,103,88,117,72,103,88,117,94,123,94,155,94,123,94,155]},
+ {name:'Push-ups',cue:'Body in one straight line. Knees down is fine.',period:2200,s:0,est:10,
+  a:[153,108,142,115,104,132,141,135,140,155,141,135,140,155,77,143,50,155,77,143,50,155],
+  b:[154,136,142,141,104,147,125,134,140,155,125,134,140,155,77,151,50,155,77,151,50,155]},
+ {name:'Crunches',cue:'Lift the shoulders, lower back stays down.',period:2000,s:1,est:15,
+  a:[61,147,72,150,112,150,90,142,108,134,90,142,108,134,132,130,150,155,132,130,150,155],
+  b:[71,119,78,128,112,150,97,124,117,122,97,124,117,122,132,130,150,155,132,130,150,155]},
+ {name:'Chair step-ups',cue:'Whole foot on the seat. Swap the lead leg.',period:2400,s:0,est:12,
+  props:[[158,92,158,127,118,127],[120,127,120,155],[156,127,156,155]],
+  a:[101,48,100,59,98,99,92,78,86,97,110,78,122,64,97,127,96,155,124,98,128,127],
+  b:[134,20,134,31,133,71,126,50,124,70,142,50,144,70,129,99,128,127,137,99,138,127]},
+ {name:'Squats',cue:'Hips back and down, heels on the floor.',period:2200,s:1,est:15,
+  a:[100,48,100,59,100,99,102,79,104,98,102,79,104,98,101,127,100,155,101,127,100,155],
+  b:[111,72,106,82,90,119,125,84,145,84,125,84,145,84,116,131,100,155,116,131,100,155]},
+ {name:'Chair dips',cue:'Hands on the seat edge, elbows point back.',period:2200,s:0,est:10,
+  props:[[40,92,40,127,80,127],[42,127,42,155],[78,127,78,155]],
+  a:[86,77,84,88,92,126,80,108,78,127,80,108,78,127,119,139,146,155,119,139,146,155],
+  b:[88,95,86,106,94,144,66,112,78,127,66,112,78,127,120,146,146,155,120,146,146,155]},
+ {name:'Plank',cue:'Forearms down, straight from head to heels. Hold.',s:0,hold:1,
+  a:[148,128,136,133,97,142,136,153,156,153,136,153,156,153,71,149,44,155,71,149,44,155]},
+ {name:'High knees',cue:'Run in place, knees to hip height.',period:700,s:0,est:40,
+  a:[102,46,101,57,100,98,112,74,124,60,90,76,80,92,100,126,99,155,128,96,126,124],
+  b:[102,46,101,57,100,98,90,76,80,92,112,74,124,60,128,96,126,124,100,126,99,155]},
+ {name:'Lunges',cue:'Step long, both knees bend. Alternate legs.',period:2400,s:1,est:12,
+  a:[100,48,100,59,100,99,92,80,100,96,92,80,100,96,101,127,100,155,101,127,100,155],
+  b:[101,66,100,77,100,117,90,98,100,112,90,98,100,112,88,143,62,152,127,123,128,155]},
+ {name:'Push-up with rotation',cue:'Push up, then turn and reach one arm to the ceiling.',period:2600,s:1,est:6,
+  a:[153,108,142,115,104,132,141,135,140,155,141,135,140,155,77,143,50,155,77,143,50,155],
+  b:[152,107,142,115,104,132,141,135,140,155,143,95,144,75,77,143,50,155,77,143,50,155]},
+ {name:'Side plank',cue:'Hips high. Switch sides at the halfway chime.',half:1,s:0,hold:1,
+  a:[148,126,136,131,97,141,136,153,154,153,136,111,136,91,71,148,46,155,71,148,46,155]}
+];
+var N=EX.length;
+
+var NS='http://www.w3.org/2000/svg';
+function el(tag,cls,parent,attrs){var e=document.createElementNS(NS,tag),k;if(cls)e.setAttribute('class',cls);if(attrs)for(k in attrs)e.setAttribute(k,attrs[k]);parent.appendChild(e);return e;}
+function h(tag,cls,parent,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(parent)parent.appendChild(e);return e;}
+function makeFig(svg,ex){
+  while(svg.firstChild)svg.removeChild(svg.firstChild);
+  el('line','floor',svg,{x1:14,y1:159,x2:186,y2:159});
+  (ex.props||[]).forEach(function(p){el('polyline','prop',svg,{points:p.join(' ')});});
+  var far=ex.front?'':'far';
+  var armL=el('polyline',far,svg),legL=el('polyline',far,svg),torso=el('line','',svg),
+      armR=el('polyline','',svg),legR=el('polyline','',svg),head=el('circle','head',svg,{r:8.5});
+  function set(t){
+    var a=ex.a,b=ex.b||ex.a,p=[],i;
+    for(i=0;i<22;i++)p[i]=Math.round((a[i]+(b[i]-a[i])*t)*10)/10;
+    head.setAttribute('cx',p[0]);head.setAttribute('cy',p[1]);
+    torso.setAttribute('x1',p[2]);torso.setAttribute('y1',p[3]);torso.setAttribute('x2',p[4]);torso.setAttribute('y2',p[5]);
+    armL.setAttribute('points',[p[2],p[3],p[6],p[7],p[8],p[9]].join(' '));
+    armR.setAttribute('points',[p[2],p[3],p[10],p[11],p[12],p[13]].join(' '));
+    legL.setAttribute('points',[p[4],p[5],p[14],p[15],p[16],p[17]].join(' '));
+    legR.setAttribute('points',[p[4],p[5],p[18],p[19],p[20],p[21]].join(' '));
+  }
+  set(ex.s||0);
+  return {set:set,ex:ex};
+}
+
+/* Phases: get ready, then work and rest alternating. */
+var PH=[{kind:'ready',dur:READY,ex:0}];
+EX.forEach(function(_,i){PH.push({kind:'work',dur:WORK,ex:i});if(i<N-1)PH.push({kind:'rest',dur:REST,ex:i+1});});
+
+var $=function(id){return document.getElementById(id);};
+function blanks(v){var a=[],i;for(i=0;i<N;i++)a.push(v);return a;}
+var st={view:'home',i:0,rem:0,paused:false,last:0,sec:-1,awake:null,endArmed:0,reps:blanks(null),lastVal:blanks(null)};
+var fig=null,entryFor=-1,still=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+/* History: kept in this browser only. storeOk says whether the browser will keep it. */
+var sessions=[],storeOk=null;
+function validSession(s){
+  if(!s||typeof s.t!=='number'||!isFinite(s.t)||!Array.isArray(s.r)||s.r.length!==N)return false;
+  return s.r.every(function(v){return v===null||(typeof v==='number'&&isFinite(v)&&v>=0);});
+}
+function loadSessions(){
+  try{
+    var raw=localStorage.getItem(KEY),arr=raw?JSON.parse(raw):[];
+    sessions=Array.isArray(arr)?arr.filter(validSession):[];
+    localStorage.setItem(KEY+'.probe','1');localStorage.removeItem(KEY+'.probe');
+    storeOk=true;
+  }catch(e){storeOk=false;}
+}
+function persist(){
+  try{localStorage.setItem(KEY,JSON.stringify(sessions));storeOk=true;}catch(e){storeOk=false;}
+}
+function lastVals(){
+  var out=blanks(null),j,k;
+  for(j=0;j<N;j++)for(k=sessions.length-1;k>=0;k--)if(sessions[k].r[j]!=null){out[j]=sessions[k].r[j];break;}
+  return out;
+}
+function fd(t){try{return new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'});}catch(e){return '';}}
+function fdt(t){try{return new Date(t).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});}catch(e){return '';}}
+function unit(ex,v){return ex.hold?(v===1?'second':'seconds'):(v===1?'rep':'reps');}
+
+/* Sound: a small synthesised bell, started only from a tap. */
+var ac=null,soundOk=null;
+function initAudio(){
+  try{
+    if(!ac){var C=window.AudioContext||window.webkitAudioContext;if(!C){soundOk=false;return;}ac=new C();}
+    if(ac.state==='suspended')ac.resume();
+    try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}
+    soundOk=true;
+  }catch(e){ac=null;soundOk=false;}
+}
+function tone(freq,at,dur,vol,type){
+  if(!ac)return;
+  try{
+    var o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;
+    o.type=type||'sine';o.frequency.value=freq;
+    g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+dur+0.05);
+  }catch(e){}
+}
+function bell(f,at){tone(f,at,1.7,0.5);tone(f*2.76,at,1.0,0.22);tone(f*5.4,at,0.45,0.1);}
+var SND={
+  work:function(){bell(784,0);},
+  rest:function(){bell(523,0);bell(523,0.28);},
+  tick:function(){tone(1046,0,0.09,0.35,'triangle');},
+  half:function(){tone(660,0,0.16,0.4,'triangle');tone(880,0.2,0.2,0.4,'triangle');},
+  done:function(){bell(784,0);bell(988,0.3);bell(1175,0.6);}
+};
+
+/* Keep the screen on while a circuit runs, and say so when the browser refuses. */
+var wl=null;
+function keepAwake(){
+  if(!('wakeLock' in navigator)){st.awake=false;showStatus();return;}
+  try{
+    navigator.wakeLock.request('screen').then(function(l){
+      wl=l;st.awake=true;showStatus();
+      l.addEventListener('release',function(){st.awake=false;showStatus();});
+    }).catch(function(){st.awake=false;showStatus();});
+  }catch(e){st.awake=false;showStatus();}
+}
+function letSleep(){try{if(wl)wl.release();}catch(e){}wl=null;}
+function showStatus(){
+  var s=[];
+  if(soundOk===false)s.push('No sound: this browser blocked audio.');
+  if(st.awake===false)s.push('Screen may sleep. Set Auto-Lock to Never for this session.');
+  if(st.awake===true&&soundOk!==false)s.push('Screen stays on.');
+  $('status').textContent=s.join(' ');
+}
+
+function show(view){
+  st.view=view;
+  ['home','run','done','log'].forEach(function(v){$(v).hidden=v!==view;});
+  if(view!=='run'){document.body.dataset.phase='idle';delete document.body.dataset.paused;letSleep();}
+  if(view==='home')refreshHome();
+  window.scrollTo(0,0);
+}
+function refreshHome(){
+  var n=sessions.length,t;
+  if(storeOk===false)t='This browser will not keep history. Sessions are lost when the page closes.';
+  else if(n)t=n+(n===1?' session':' sessions')+' saved. Latest: '+fd(sessions[n-1].t)+'.';
+  else t='No sessions saved yet.';
+  $('lastNote').textContent=t;
+}
+
+/* Count stepper for one move. Untouched stays blank, shown dimmed as a suggestion. */
+function stepper(j,big){
+  var ex=EX[j],max=ex.hold?WORK:150;
+  var root=h('div','stp'+(big?' big':''));
+  var minus=h('button','pm',root,'−'),val=h('button','val',root),plus=h('button','pm',root,'+');
+  var num=h('b','',val),cap=h('small','',val);
+  minus.type=val.type=plus.type='button';
+  minus.setAttribute('aria-label','One fewer, '+ex.name);plus.setAttribute('aria-label','One more, '+ex.name);
+  function sug(){return st.lastVal[j]!=null?st.lastVal[j]:(ex.hold?WORK:ex.est);}
+  function paint(){
+    var v=st.reps[j],shown=v!=null?v:sug();
+    num.textContent=shown;val.classList.toggle('sug',v==null);
+    if(v!=null)cap.textContent=ex.hold?'seconds held':'reps';
+    else cap.textContent=(st.lastVal[j]!=null?'last time':'a guess')+'. Tap to keep';
+    val.setAttribute('aria-label',ex.name+': '+shown+' '+unit(ex,shown)+(v==null?', not entered. Tap to keep':''));
+  }
+  function bump(d){
+    var v=st.reps[j]!=null?st.reps[j]:sug();
+    st.reps[j]=Math.max(0,Math.min(max,v+d));paint();
+  }
+  function wire(btn,d){
+    var wait=null,rep=null;
+    function stop(){clearTimeout(wait);clearInterval(rep);wait=rep=null;}
+    btn.addEventListener('pointerdown',function(e){
+      e.preventDefault();stop();bump(d);
+      wait=setTimeout(function(){rep=setInterval(function(){if(!root.isConnected){stop();return;}bump(d);},90);},420);
+    });
+    ['pointerup','pointerleave','pointercancel'].forEach(function(n){btn.addEventListener(n,stop);});
+    btn.addEventListener('click',function(e){if(e.detail===0)bump(d);});
+  }
+  wire(minus,-1);wire(plus,1);
+  val.addEventListener('click',function(){if(st.reps[j]==null){st.reps[j]=sug();paint();}});
+  paint();
+  return root;
+}
+
+function renderPhase(){
+  var ph=PH[st.i],ex=EX[ph.ex];
+  document.body.dataset.phase=ph.kind;
+  $('label').textContent=st.paused?'Paused':ph.kind==='work'?'Go':ph.kind==='rest'?'Rest. Next up':'Get ready. First up';
+  $('name').textContent=ex.name;
+  $('cue').textContent=ex.cue;
+  $('step').textContent=(ph.ex+1)+' / '+N;
+  var segs=$('segs').children,k;
+  for(k=0;k<segs.length;k++)segs[k].className=k<ph.ex?'done':(k===ph.ex&&ph.kind==='work')?'now':'';
+  if(!fig||fig.ex!==ex)fig=makeFig($('fig'),ex);
+  $('fig').setAttribute('aria-label',ex.name);
+  var ent=$('entry');
+  if(ph.kind==='rest'){
+    var j=ph.ex-1;
+    if(entryFor!==j){
+      ent.textContent='';
+      h('p','',ent,'Just done: '+EX[j].name).id='entryName';
+      ent.appendChild(stepper(j,true));entryFor=j;
+    }
+    ent.hidden=false;
+  }else{ent.hidden=true;entryFor=-1;}
+  $('pauseBtn').textContent=st.paused?'Resume':'Pause';
+  if(st.paused)document.body.dataset.paused='1';else delete document.body.dataset.paused;
+  renderCount();
+}
+function renderCount(){
+  var s=Math.max(0,Math.ceil(st.rem/1000));
+  if(s!==st.sec){st.sec=s;$('count').textContent=s;}
+  return s;
+}
+function go(i,quiet){
+  st.i=i;st.rem=PH[i].dur*1000;st.sec=-1;st.last=performance.now();
+  renderPhase();
+  if(!quiet){var k=PH[i].kind;if(k==='work')SND.work();else if(k==='rest')SND.rest();else SND.tick();}
+}
+function advance(){
+  if(st.i>=PH.length-1){finish();return;}
+  go(st.i+1);
+}
+function begin(){
+  initAudio();
+  st.reps=blanks(null);st.lastVal=lastVals();entryFor=-1;
+  show('run');st.paused=false;keepAwake();go(0);showStatus();
+}
+function buildReview(){
+  var ol=$('review');ol.textContent='';
+  EX.forEach(function(ex,j){
+    var li=h('li','',ol),s=h('span','',li);
+    h('i','',s,j+1);h('span','',s,ex.name);
+    li.appendChild(stepper(j,false));
+  });
+}
+function finish(){SND.done();buildReview();show('done');}
+
+function tick(){
+  if(st.view!=='run'||st.paused)return;
+  var now=performance.now(),before=st.sec,ph=PH[st.i];
+  st.rem-=now-st.last;st.last=now;
+  if(st.rem<=0){
+    /* A hold that ran its full time is recorded as the full time. */
+    if(ph.kind==='work'&&EX[ph.ex].hold&&st.reps[ph.ex]==null)st.reps[ph.ex]=WORK;
+    advance();return;
+  }
+  var s=renderCount();
+  if(s!==before&&before!==-1){
+    if(s<=3)SND.tick();
+    if(ph.kind==='work'&&EX[ph.ex].half&&s===WORK/2){SND.half();$('label').textContent='Switch sides';}
+  }
+}
+setInterval(tick,100);
+
+function frame(now){
+  if(st.view==='run'&&fig&&fig.ex.b&&!st.paused&&!still){
+    var p=fig.ex.period||2000;
+    fig.set(0.5-0.5*Math.cos(2*Math.PI*(now%p)/p));
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+function setPaused(p){
+  st.paused=p;st.last=performance.now();
+  if(!p){initAudio();keepAwake();}
+  renderPhase();showStatus();
+}
+
+/* Progress: one small chart per move, each on its own scale, plus the full table. */
+function chartCard(j,parent){
+  var ex=EX[j],n=sessions.length,pts=[],k;
+  for(k=0;k<n;k++)if(sessions[k].r[j]!=null)pts.push({k:k,v:sessions[k].r[j],t:sessions[k].t});
+  var card=h('div','card',parent),hd=h('h3','',card);
+  h('i','',hd,j+1);h('span','',hd,ex.name);
+  if(!pts.length){h('p','delta',card,'No entries yet.');return;}
+  var lastP=pts[pts.length-1],now=h('p','now',card,lastP.v);
+  h('small','',now,unit(ex,lastP.v));
+  var d='First entry.';
+  if(pts.length>1){
+    var diff=lastP.v-pts[pts.length-2].v;
+    d=diff>0?'Up '+diff+' from the time before.':diff<0?'Down '+(-diff)+' from the time before.':'Same as the time before.';
+  }
+  h('p','delta',card,d);
+  var W=200,H=78,L=8,R=22,T=10,B=10,lo=Infinity,hi=-Infinity;
+  pts.forEach(function(p){lo=Math.min(lo,p.v);hi=Math.max(hi,p.v);});
+  var flat=lo===hi,ylo=flat?lo-1:lo,yhi=flat?hi+1:hi;
+  function X(i){return n>1?L+(W-L-R)*i/(n-1):(L+W-R)/2;}
+  function Y(v){return T+(H-T-B)*(1-(v-ylo)/(yhi-ylo));}
+  var svg=el('svg','chart',card,{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':ex.name+', '+pts.length+' entries, latest '+lastP.v+' '+unit(ex,lastP.v)});
+  el('line','grid',svg,{x1:L,y1:Y(yhi),x2:W-R,y2:Y(yhi)});
+  el('line','grid',svg,{x1:L,y1:Y(ylo),x2:W-R,y2:Y(ylo)});
+  if(!flat){
+    el('text','',svg,{x:W-R+5,y:Y(hi)+3}).textContent=hi;
+    el('text','',svg,{x:W-R+5,y:Y(lo)+3}).textContent=lo;
+  }
+  var xy=pts.map(function(p){return [Math.round(X(p.k)*10)/10,Math.round(Y(p.v)*10)/10];});
+  if(pts.length>1){
+    el('path','area',svg,{d:'M'+xy.map(function(q){return q.join(' ');}).join('L')+'L'+xy[xy.length-1][0]+' '+(H-B)+'L'+xy[0][0]+' '+(H-B)+'Z'});
+    el('polyline','ln',svg,{points:xy.map(function(q){return q.join(',');}).join(' ')});
+  }
+  if(pts.length<=16)xy.slice(0,-1).forEach(function(q){el('circle','dot',svg,{cx:q[0],cy:q[1],r:4});});
+  var e=xy[xy.length-1];
+  el('circle','end',svg,{cx:e[0],cy:e[1],r:5.5});
+  var pick=el('circle','pick',svg,{r:8,cx:0,cy:0,visibility:'hidden'});
+  var read=h('p','read',card,pts.length>1?fd(pts[0].t)+' to '+fd(lastP.t)+'. Touch the chart for a session.':fd(lastP.t));
+  function point(ev){
+    var r=svg.getBoundingClientRect();if(!r.width)return;
+    var x=(ev.clientX-r.left)/r.width*W,best=0,bd=Infinity;
+    xy.forEach(function(q,i){var dd=Math.abs(q[0]-x);if(dd<bd){bd=dd;best=i;}});
+    pick.setAttribute('cx',xy[best][0]);pick.setAttribute('cy',xy[best][1]);pick.setAttribute('visibility','visible');
+    read.textContent=fd(pts[best].t)+': '+pts[best].v+' '+unit(ex,pts[best].v);
+  }
+  svg.addEventListener('pointerdown',point);svg.addEventListener('pointermove',point);
+}
+function renderLog(note){
+  var n=sessions.length,cards=$('cards'),tb=$('table');
+  var msg=note?note+' ':'';
+  if(storeOk===false)msg+='This browser will not keep history, so this is lost when the page closes. ';
+  if(!n)msg+='No sessions yet. Finish a circuit and save it, and each move gets a chart here.';
+  else msg+=n+(n===1?' session':' sessions')+(n>1?', '+fd(sessions[0].t)+' to '+fd(sessions[n-1].t)+'.':', '+fd(sessions[0].t)+'.');
+  $('logNote').textContent=msg;
+  cards.textContent='';tb.textContent='';
+  if(!n)return;
+  EX.forEach(function(_,j){chartCard(j,cards);});
+  var tr=h('tr','',h('thead','',tb)),j,body=h('tbody','',tb);
+  h('th','',tr,'Session');for(j=0;j<N;j++)h('th','',tr,j+1);h('th','',tr,'');
+  sessions.slice().reverse().forEach(function(s){
+    var row=h('tr','',body);h('td','',row,fdt(s.t));
+    s.r.forEach(function(v){h('td','',row,v==null?'–':v);});
+    var b=h('button','',h('td','',row),'Delete'),armed=0;b.type='button';
+    b.addEventListener('click',function(){
+      var now=Date.now();
+      if(now-armed<3000){sessions=sessions.filter(function(x){return x!==s;});persist();renderLog('Session deleted.');return;}
+      armed=now;b.textContent='Tap again';
+      setTimeout(function(){if(armed===now){armed=0;b.textContent='Delete';}},3000);
+    });
+  });
+}
+
+/* Controls */
+$('startBtn').addEventListener('click',begin);
+$('bellBtn').addEventListener('click',function(){
+  initAudio();SND.work();
+  $('soundNote').textContent=soundOk?'Bell played. If you heard nothing, check the ring switch and the volume.':'This browser blocked sound, so the circuit will run silent.';
+});
+$('logBtn').addEventListener('click',function(){renderLog();show('log');});
+$('logHome').addEventListener('click',function(){show('home');});
+$('pauseBtn').addEventListener('click',function(){setPaused(!st.paused);});
+$('skipBtn').addEventListener('click',function(){initAudio();if(st.paused){st.paused=false;keepAwake();}advance();});
+$('backBtn').addEventListener('click',function(){
+  initAudio();
+  var ph=PH[st.i],elapsed=ph.dur*1000-st.rem,j=st.i;
+  if(!(ph.kind==='work'&&elapsed>3000)){
+    j=st.i-1;while(j>0&&PH[j].kind!=='work')j--;
+    if(j<0)j=0;
+  }
+  if(st.paused){st.paused=false;keepAwake();}
+  go(j);
+});
+$('endBtn').addEventListener('click',function(){
+  var b=$('endBtn'),now=Date.now();
+  if(now-st.endArmed<3000){st.endArmed=0;b.textContent='End';show('home');return;}
+  st.endArmed=now;b.textContent='Tap again to end';
+  setTimeout(function(){if(st.endArmed===now){st.endArmed=0;b.textContent='End';}},3000);
+});
+$('saveBtn').addEventListener('click',function(){
+  sessions.push({t:Date.now(),r:st.reps.slice()});persist();
+  st.reps=blanks(null);
+  renderLog(storeOk?'Session saved.':'');show('log');
+});
+$('dropBtn').addEventListener('click',function(){st.reps=blanks(null);show('home');});
+$('bkCopy').addEventListener('click',function(){
+  var txt=JSON.stringify({app:'seven-minute-circuit',v:1,sessions:sessions}),note=$('bkNote');
+  $('bkText').value=txt;
+  function manual(){note.textContent='Copy was blocked. Select the text in the box and copy it yourself.';}
+  try{navigator.clipboard.writeText(txt).then(function(){note.textContent='Copied. Paste it into Notes to keep it.';},manual);}catch(e){manual();}
+});
+$('bkRestore').addEventListener('click',function(){
+  var note=$('bkNote'),arr;
+  try{var o=JSON.parse($('bkText').value);arr=Array.isArray(o)?o:o.sessions;}catch(e){arr=null;}
+  if(!Array.isArray(arr)||!arr.length||!arr.every(validSession)){note.textContent='That text is not a backup from this page. Paste the whole backup into the box first.';return;}
+  var seen={},added=0;
+  sessions.forEach(function(s){seen[s.t]=1;});
+  arr.forEach(function(s){if(!seen[s.t]){sessions.push({t:s.t,r:s.r.slice()});seen[s.t]=1;added++;}});
+  sessions.sort(function(a,b){return a.t-b.t;});persist();
+  renderLog();note.textContent='Restored. '+added+' new '+(added===1?'session':'sessions')+' added.';
+});
+
+/* A hidden page cannot ring the bell, so pause instead of running on silently. */
+document.addEventListener('visibilitychange',function(){
+  if(st.view!=='run')return;
+  if(document.hidden){if(!st.paused)setPaused(true);}
+  else if(!st.paused)keepAwake();
+});
+
+/* Build the static parts. */
+(function(){
+  var ol=$('moves'),segs=$('segs');
+  EX.forEach(function(ex,i){
+    var li=h('li','',ol),svg=el('svg','fig',li,{viewBox:'0 0 200 170','aria-hidden':'true'});
+    makeFig(svg,ex);
+    h('i','',li,i+1);h('span','',li,ex.name);
+    h('span','',segs);
+  });
+})();
+loadSessions();refreshHome();
+
+/* Keep a circuit across a page update: come back paused at the same point, counts intact. */
+function boot(d){
+  if(!d)return;
+  if(Array.isArray(d.reps)&&d.reps.length===N)st.reps=d.reps;
+  st.lastVal=lastVals();
+  if(d.view==='run'&&PH[d.i]){
+    show('run');st.i=d.i;st.rem=Math.min(d.rem||0,PH[d.i].dur*1000)||PH[d.i].dur*1000;st.paused=true;st.sec=-1;
+    renderPhase();showStatus();
+  }else if(d.view==='done'){buildReview();show('done');}
+}
+var hot=window.claude&&window.claude.hot;
+if(hot&&hot.snapshot)hot.snapshot(function(){return {view:st.view,i:st.i,rem:st.rem,reps:st.reps};});
+if(hot&&hot.ready)hot.ready(boot);else boot((hot&&hot.data)||{});
+/* Offline copy: after the first visit the page opens with no signal. */
+try{if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});}catch(e){}
+})();
+</script>
+</body>
+</html>
